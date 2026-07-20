@@ -1,0 +1,17 @@
+{
+  "name": "desktop-translator-assistant",
+  "version": "0.1.0",
+  "description": "Windows-first desktop translation assistant with online engines, OCR, and an Argos Translate offline bridge.",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer/app.js && node --check scripts/smoke-translate.js",
+    "smoke": "node scripts/smoke-translate.js"
+  },
+  "dependencies": {
+    "electron": "^43.1.1",
+    "tesseract.js": "^5.1.1"
+  }
+}

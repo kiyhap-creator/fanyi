@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>翻译助手</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark">译</div>
+          <div>
+            <h1>翻译助手</h1>
+            <p>文本、截图、在线与离线翻译</p>
+          </div>
+        </div>
+
+        <section class="panel">
+          <h2>翻译设置</h2>
+          <label>
+            翻译引擎
+            <select id="engine">
+              <option value="mymemory">MyMemory Free</option>
+              <option value="googleweb">Google Web Free</option>
+              <option value="libretranslate">LibreTranslate</option>
+              <option value="azure">Azure Translator</option>
+              <option value="deepl">DeepL</option>
+              <option value="google">Google Cloud</option>
+              <option value="argos">Argos Offline</option>
+            </select>
+          </label>
+          <label>
+            源语言
+            <select id="sourceLang"></select>
+          </label>
+          <label>
+            目标语言
+            <select id="targetLang"></select>
+          </label>
+          <label class="switch-row">
+            <span>
+              <strong>优先离线</strong>
+              <small>保存为默认偏好</small>
+            </span>
+            <input id="preferOffline" type="checkbox" />
+          </label>
+        </section>
+
+        <section class="panel">
+          <h2>API 配置</h2>
+          <label>
+            LibreTranslate 地址
+            <input id="libretranslateUrl" type="url" placeholder="https://libretranslate.com" />
+          </label>
+          <label>
+            DeepL Key
+            <input id="deeplKey" type="password" autocomplete="off" />
+          </label>
+          <label>
+            Azure Key
+            <input id="azureKey" type="password" autocomplete="off" />
+          </label>
+          <label>
+            Azure Region
+            <input id="azureRegion" type="text" placeholder="eastasia" />
+          </label>
+          <label>
+            Google Key
+            <input id="googleKey" type="password" autocomplete="off" />
+          </label>
+          <button id="saveSettings" class="secondary">保存设置</button>
+        </section>
+      </aside>
+
+      <main class="workspace">
+        <header class="toolbar">
+          <div>
+            <h2>文本翻译</h2>
+            <p id="statusText">准备就绪。全局快捷键：Ctrl+Shift+T</p>
+          </div>
+          <div class="toolbar-actions">
+            <button id="captureOcr" class="secondary">截图 OCR</button>
+            <button id="translateButton" class="primary">翻译</button>
+          </div>
+        </header>
+
+        <section class="translator-grid">
+          <div class="editor-block">
+            <div class="block-header">
+              <h3>原文</h3>
+              <button id="clearSource" class="ghost" title="清空">清空</button>
+            </div>
+            <textarea id="sourceText" spellcheck="false" placeholder="输入要翻译的内容，或用截图 OCR 识别文字。"></textarea>
+          </div>
+
+          <div class="editor-block">
+            <div class="block-header">
+              <h3>译文</h3>
+              <button id="copyResult" class="ghost" title="复制译文">复制</button>
+            </div>
+            <textarea id="resultText" readonly spellcheck="false" placeholder="译文会显示在这里。"></textarea>
+          </div>
+        </section>
+
+        <section class="instruction-row">
+          <label>
+            翻译要求
+            <input id="instruction" type="text" placeholder="例如：正式一点、保留格式、翻成口语化英文" />
+          </label>
+        </section>
+
+        <section class="info-strip">
+          <div>
+            <strong>在线模式</strong>
+            <span>文本会发送到所选平台，适合质量优先。</span>
+          </div>
+          <div>
+            <strong>离线模式</strong>
+            <span>通过 Argos Translate 本地执行，需安装语言包。</span>
+          </div>
+          <div>
+            <strong>OCR</strong>
+            <span>本机识别截图文字，结果可编辑后再翻译。</span>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="cropOverlay" class="crop-overlay hidden">
+      <div class="crop-stage">
+        <img id="screenImage" alt="屏幕截图" />
+        <div id="cropBox" class="crop-box hidden"></div>
+      </div>
+      <div class="crop-help">
+        <span>拖拽选择文字区域</span>
+        <button id="cancelCrop" class="secondary">取消</button>
+      </div>
+    </div>
+
+    <script src="../../node_modules/tesseract.js/dist/tesseract.min.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
