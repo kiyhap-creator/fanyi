@@ -5,6 +5,7 @@ const { spawn } = require("node:child_process");
 const http = require("node:http");
 
 const CONFIG_FILE = "settings.json";
+const HISTORY_FILE = "history.json";
 const OFFLINE_PORT = 48731;
 
 let mainWindow;
@@ -27,6 +28,10 @@ const defaultSettings = {
 
 function userConfigPath() {
   return path.join(app.getPath("userData"), CONFIG_FILE);
+}
+
+function userHistoryPath() {
+  return path.join(app.getPath("userData"), HISTORY_FILE);
 }
 
 async function readSettings() {
@@ -61,6 +66,65 @@ async function writeSettings(settings) {
   await fs.mkdir(app.getPath("userData"), { recursive: true });
   await fs.writeFile(userConfigPath(), JSON.stringify(merged, null, 2), "utf8");
   return merged;
+}
+
+async function readHistory() {
+  try {
+    const raw = await fs.readFile(userHistoryPath(), "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeHistory(history) {
+  const saved = history.slice(0, 200);
+  await fs.mkdir(app.getPath("userData"), { recursive: true });
+  await fs.writeFile(userHistoryPath(), JSON.stringify(saved, null, 2), "utf8");
+  return saved;
+}
+
+async function addHistoryEntry(entry) {
+  const history = await readHistory();
+  const sourceText = entry.sourceText.trim();
+  const duplicateIndex = history.findIndex((item) =>
+    item.sourceText === sourceText &&
+    item.sourceLang === entry.sourceLang &&
+    item.targetLang === entry.targetLang &&
+    item.instruction === entry.instruction
+  );
+  const existing = duplicateIndex >= 0 ? history[duplicateIndex] : {};
+  const nextEntry = {
+    id: existing.id || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    createdAt: existing.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    starred: Boolean(existing.starred),
+    ...entry,
+    sourceText
+  };
+  if (duplicateIndex >= 0) history.splice(duplicateIndex, 1);
+  history.unshift(nextEntry);
+  return writeHistory(history);
+}
+
+async function toggleHistoryStar(id) {
+  const history = await readHistory();
+  const next = history.map((item) =>
+    item.id === id ? { ...item, starred: !item.starred, updatedAt: new Date().toISOString() } : item
+  );
+  await writeHistory(next);
+  return next.find((item) => item.id === id);
+}
+
+async function deleteHistoryEntry(id) {
+  const history = await readHistory();
+  return writeHistory(history.filter((item) => item.id !== id));
+}
+
+async function clearUnstarredHistory() {
+  const history = await readHistory();
+  return writeHistory(history.filter((item) => item.starred));
 }
 
 function createWindow() {
@@ -129,13 +193,24 @@ async function translate(payload) {
     return { engine, translatedText: request.text, note: "源语言和目标语言相同，已保留原文。" };
   }
 
-  if (engine === "googleweb") return translateGoogleWeb(request);
-  if (engine === "mymemory") return translateMyMemory(request);
-  if (engine === "deepl") return translateDeepL(request);
-  if (engine === "azure") return translateAzure(request);
-  if (engine === "google") return translateGoogle(request);
-  if (engine === "argos") return translateArgos(request);
-  return translateLibreTranslate(request);
+  let result;
+  if (engine === "googleweb") result = await translateGoogleWeb(request);
+  else if (engine === "mymemory") result = await translateMyMemory(request);
+  else if (engine === "deepl") result = await translateDeepL(request);
+  else if (engine === "azure") result = await translateAzure(request);
+  else if (engine === "google") result = await translateGoogle(request);
+  else if (engine === "argos") result = await translateArgos(request);
+  else result = await translateLibreTranslate(request);
+
+  await addHistoryEntry({
+    sourceText: request.text,
+    translatedText: result.translatedText,
+    sourceLang: request.sourceLang,
+    targetLang: request.targetLang,
+    instruction: request.instruction,
+    engine: result.engine
+  });
+  return result;
 }
 
 function formatTextWithInstruction(text, instruction) {
@@ -380,3 +455,7 @@ ipcMain.handle("settings:write", (_event, settings) => writeSettings(settings));
 ipcMain.handle("translate", (_event, payload) => translate(payload));
 ipcMain.handle("clipboard:write", (_event, text) => clipboard.writeText(text || ""));
 ipcMain.handle("screen:capture", capturePrimaryScreen);
+ipcMain.handle("history:list", readHistory);
+ipcMain.handle("history:toggleStar", (_event, id) => toggleHistoryStar(id));
+ipcMain.handle("history:delete", (_event, id) => deleteHistoryEntry(id));
+ipcMain.handle("history:clearUnstarred", clearUnstarredHistory);

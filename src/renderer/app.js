@@ -36,6 +36,8 @@ const ocrLanguageMap = {
 
 const state = {
   settings: null,
+  history: [],
+  historyFilter: "all",
   crop: {
     active: false,
     startX: 0,
@@ -53,6 +55,7 @@ async function init() {
   bindElements();
   fillLanguageSelects();
   await loadSettings();
+  await loadHistory();
   bindEvents();
 }
 
@@ -79,7 +82,12 @@ function bindElements() {
     "cropOverlay",
     "screenImage",
     "cropBox",
-    "cancelCrop"
+    "cancelCrop",
+    "historySearch",
+    "historyAll",
+    "historyStarred",
+    "historyList",
+    "clearHistory"
   ].forEach((id) => {
     els[id] = document.getElementById(id);
   });
@@ -120,6 +128,11 @@ function bindEvents() {
   els.saveSettings.addEventListener("click", saveSettings);
   els.captureOcr.addEventListener("click", beginOcrCapture);
   els.cancelCrop.addEventListener("click", hideCropOverlay);
+  els.historySearch.addEventListener("input", renderHistory);
+  els.historyAll.addEventListener("click", () => setHistoryFilter("all"));
+  els.historyStarred.addEventListener("click", () => setHistoryFilter("starred"));
+  els.clearHistory.addEventListener("click", clearUnstarredHistory);
+  els.historyList.addEventListener("click", handleHistoryClick);
   els.screenImage.addEventListener("mousedown", startCrop);
   window.addEventListener("mousemove", moveCrop);
   window.addEventListener("mouseup", finishCrop);
@@ -137,12 +150,91 @@ async function runTranslate() {
     };
     const result = await window.translator.translate(payload);
     els.resultText.value = result.translatedText;
+    await loadHistory();
     setStatus(result.note || `完成。使用引擎：${engineLabel(result.engine)}`);
   } catch (error) {
     setStatus(cleanError(error, "翻译失败。"), true);
   } finally {
     setBusy(false);
   }
+}
+
+async function loadHistory() {
+  state.history = await window.translator.listHistory();
+  renderHistory();
+}
+
+function renderHistory() {
+  const query = els.historySearch.value.trim().toLowerCase();
+  const entries = state.history.filter((item) => {
+    const matchesFilter = state.historyFilter === "all" || item.starred;
+    const haystack = `${item.sourceText} ${item.translatedText} ${item.instruction || ""}`.toLowerCase();
+    return matchesFilter && (!query || haystack.includes(query));
+  });
+
+  if (!entries.length) {
+    els.historyList.innerHTML = `<div class="empty-history">${state.historyFilter === "starred" ? "还没有标记记录。" : "翻译后会自动出现在这里。"}</div>`;
+    return;
+  }
+
+  els.historyList.innerHTML = entries.map((item) => `
+    <article class="history-item" data-id="${escapeHtml(item.id)}">
+      <button class="history-main" type="button" data-action="use" title="调取这条记录">
+        <span class="history-source">${escapeHtml(compactText(item.sourceText))}</span>
+        <span class="history-target">${escapeHtml(compactText(item.translatedText))}</span>
+        <span class="history-meta">${escapeHtml(languageName(item.sourceLang))} → ${escapeHtml(languageName(item.targetLang))} · ${escapeHtml(engineLabel(item.engine))}</span>
+      </button>
+      <div class="history-actions">
+        <button class="icon-action ${item.starred ? "is-starred" : ""}" type="button" data-action="star" title="${item.starred ? "取消标记" : "标记"}">${item.starred ? "★" : "☆"}</button>
+        <button class="icon-action" type="button" data-action="delete" title="删除">×</button>
+      </div>
+    </article>
+  `).join("");
+}
+
+function setHistoryFilter(filter) {
+  state.historyFilter = filter;
+  els.historyAll.classList.toggle("active", filter === "all");
+  els.historyStarred.classList.toggle("active", filter === "starred");
+  renderHistory();
+}
+
+async function handleHistoryClick(event) {
+  const button = event.target.closest("button[data-action]");
+  const itemEl = event.target.closest(".history-item");
+  if (!button || !itemEl) return;
+  const item = state.history.find((entry) => entry.id === itemEl.dataset.id);
+  if (!item) return;
+
+  if (button.dataset.action === "use") {
+    els.sourceText.value = item.sourceText;
+    els.resultText.value = item.translatedText;
+    els.sourceLang.value = item.sourceLang;
+    els.targetLang.value = item.targetLang;
+    els.instruction.value = item.instruction || "";
+    if (item.engine !== "argos") els.engine.value = item.engine;
+    setStatus("已调取历史记录。");
+    return;
+  }
+
+  if (button.dataset.action === "star") {
+    await window.translator.toggleHistoryStar(item.id);
+    await loadHistory();
+    setStatus(item.starred ? "已取消标记。" : "已标记，可在已标记里快速调取。");
+    return;
+  }
+
+  if (button.dataset.action === "delete") {
+    state.history = await window.translator.deleteHistory(item.id);
+    renderHistory();
+    setStatus("记录已删除。");
+  }
+}
+
+async function clearUnstarredHistory() {
+  state.history = await window.translator.clearUnstarredHistory();
+  renderHistory();
+  setStatus("未标记记录已清理。");
 }
 
 async function saveSettings() {
@@ -314,6 +406,24 @@ function engineLabel(engine) {
     google: "Google Cloud",
     argos: "Argos Offline"
   }[engine] || engine;
+}
+
+function languageName(code) {
+  return languages.find(([value]) => value === code)?.[1] || code;
+}
+
+function compactText(text) {
+  const cleaned = String(text || "").replace(/\s+/g, " ").trim();
+  return cleaned.length > 72 ? `${cleaned.slice(0, 72)}...` : cleaned;
+}
+
+function escapeHtml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
 function cleanError(error, fallback) {

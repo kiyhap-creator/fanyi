@@ -72,6 +72,19 @@
           </label>
           <button id="saveSettings" class="secondary">保存设置</button>
         </section>
+
+        <section class="panel history-panel">
+          <div class="panel-title-row">
+            <h2>查询记录</h2>
+            <button id="clearHistory" class="ghost" title="清理未标记记录">清理</button>
+          </div>
+          <input id="historySearch" type="search" placeholder="搜索原文或译文" />
+          <div class="segmented" aria-label="记录筛选">
+            <button id="historyAll" class="segment active" type="button">全部</button>
+            <button id="historyStarred" class="segment" type="button">已标记</button>
+          </div>
+          <div id="historyList" class="history-list" aria-live="polite"></div>
+        </section>
       </aside>
 
       <main class="workspace">
